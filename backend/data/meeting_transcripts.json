@@ -1,0 +1,41 @@
+[
+  {
+    "transcript_id": "MTG-2025-0301",
+    "meeting_title": "Incident Retrospective: API Gateway Timeouts",
+    "date": "2025-03-01",
+    "participants": ["prabhu.k@acme.com", "prabhu.k@acme.com", "sre.team@acme.com", "prabhu.k@acme.com"],
+    "transcript_text": "Prabhu K: Let's kick off. As everyone knows, we had a significant outage yesterday caused by API gateway timeout errors. The 504s started at approximately 08:00 UTC and lasted until 14:30 UTC.\n\nPrabhu K: The root cause was the Nginx upstream timeout being set to 30 seconds. The OrderService database queries were taking longer due to a spike in traffic and the connection pool getting exhausted.\n\nPrabhu K: Correct. I've already pushed the fix — upstream timeout is now 120 seconds. The 504 error rate dropped to zero immediately after the nginx config reload. That fix is tracked in PR-202 against INFRA-872.\n\nSRE Lead: We need better alerting. The 504 rate crossed 10% before PagerDuty fired. The threshold should be 2%.\n\nPrabhu K: Agreed. Now the second thing I want to flag — and this is important — is that the auth service was caught in the same bottleneck. During the gateway outage, OAuth token refresh calls from the auth service to the SSO provider were also timing out. The specific issue is that the refresh_token() function in token_refresh.py was catching ExpiredSignatureError but immediately re-raising instead of attempting a refresh via the OAuth endpoint. So users whose tokens expired during the outage window couldn't re-authenticate at all. We're tracking this as AUTH-1042.\n\nSRE Lead: AUTH-1042 — so that is a separate code bug in the auth service that the gateway incident exposed?\n\nPrabhu K: Exactly. The gateway timeout was the trigger, but the auth service had a latent bug. Even without a gateway incident, if the OAuth provider is slow for any reason, we'd hit the same failure mode. The fix is PR-201 — it adds a proper call to OAuthClient.refresh(user_id) in the ExpiredSignatureError handler, with max_retries=1 so it doesn't loop if the refresh endpoint is down. PR-201 is in review now and we're targeting a merge by end of this week.\n\nSRE Lead: Good. So PR-202 fixes the gateway timeout for OrderService, and PR-201 fixes the auth service token refresh behaviour. Both are needed to fully close out the incident.\n\nPrabhu K: That's right. Once PR-201 merges, AUTH-1042 is resolved and the full chain is closed — gateway timeout fix in PR-202, auth service fix in PR-201. I'll update the Confluence incident page with both PR links.\n\nPrabhu K: Action item: update PagerDuty 504 threshold to 2%. I'll own that.\n\nPrabhu K: Action item: add database connection pool metrics to Grafana. I'll have a dashboard by end of week.\n\nSRE Lead: Action item: review all Nginx timeout configs across services. Not just the gateway — individual services may have stale values too.\n\nPrabhu K: Action item: merge PR-201 (AUTH-1042 fix) by end of week and update the Confluence incident page with links to PR-201 and PR-202.",
+    "action_items": [
+      "Update PagerDuty 504 alert threshold to 2% (owner: prabhu.k)",
+      "Add database connection pool metrics to Grafana dashboard (owner: prabhu.k)",
+      "Review all Nginx timeout configurations across all services (owner: sre.team)",
+      "Merge PR-201 to fix AUTH-1042 OAuth token refresh failure in auth service (owner: prabhu.k, due: 2025-03-05)",
+      "Update Confluence incident page with PR-201 and PR-202 links (owner: prabhu.k, due: 2025-03-05)"
+    ]
+  },
+  {
+    "transcript_id": "MTG-2025-0303",
+    "meeting_title": "Weekly Engineering Standup — March 3",
+    "date": "2025-03-03",
+    "participants": ["prabhu.k@acme.com", "prabhu.k@acme.com", "prabhu.k@acme.com", "prabhu.k@acme.com", "hr.ops@acme.com"],
+    "transcript_text": "Prabhu K: I've been investigating the mobile login failures on v3.2.1. Looks like a JWT clock skew issue. The mobile devices have a time delta exceeding our 30-second tolerance. I'm planning to increase the allowed skew to 60 seconds as a short-term fix and coordinate with the mobile team for an NTP sync fix in the next release.\n\nPrabhu K: The user profile endpoint is still running slow — around 4 seconds. The index migration is written and tested in dev. I'll push it to staging today. Should be in production by Thursday.\n\nPrabhu K: Auth service is mostly stable. The SSO token refresh issue is still open — the fix is in code review. We're targeting a hotfix release tomorrow.\n\nHR Ops: Quick mention — we have three new hires starting next Monday. I'll be pinging IT for provisioning requests today. Can IT confirm the Okta setup timeline?\n\nPrabhu K: From the infra side — the recommendation-service memory leak is being actively worked on. We're adding Redis TTL. No more OOMKills since last night's hotfix.\n\nPrabhu K: Also flagging for the group — the API failures we saw last week should be fully resolved after the timeout config and the index work lands. End-to-end latency should be back to baseline.",
+    "action_items": [
+      "Increase JWT allowed clock skew to 60s (owner: prabhu.k, due: 2025-03-04)",
+      "Deploy database index migration to staging (owner: prabhu.k, due: 2025-03-03)",
+      "Release SSO token refresh hotfix (owner: prabhu.k, due: 2025-03-04)",
+      "IT to confirm Okta provisioning for 3 new hires starting 2025-03-10 (owner: it.team)"
+    ]
+  },
+  {
+    "transcript_id": "MTG-2025-0305",
+    "meeting_title": "Security Incident Review: Exposed API Keys",
+    "date": "2025-03-05",
+    "participants": ["security.team@acme.com", "prabhu.k@acme.com", "engineering.lead@acme.com"],
+    "transcript_text": "Security Lead: Last week we had three API keys accidentally committed to the acme/frontend-config repository. The keys were for SendGrid, Stripe test environment, and an internal analytics service. All were revoked within 15 minutes.\n\nEngineering Lead: What's the timeline? How long were they exposed?\n\nSecurity Lead: The commit was pushed on Feb 25 at 09:14 UTC. The scanner detected it at 09:28 UTC. Keys were revoked by 09:43 UTC. Exposure window was 29 minutes on a public repository.\n\nPrabhu K: We've now added pre-commit hooks via Husky and enabled GitHub's native secret scanning on all repositories.\n\nSecurity Lead: Going forward, all devs need to run `git secrets --scan` before pushing. We'll add this to the CI pipeline as a mandatory step. The deployment guide has been updated.\n\nEngineering Lead: What's the blast radius? Any unauthorized API calls during the 29-minute window?\n\nSecurity Lead: SendGrid — no emails sent externally. Stripe — no transactions on test keys. Analytics — no anomalous data writes detected. We can consider this a near-miss.\n\nPrabhu K: Action item: run secret scanning retroactively on all existing repos. I'll schedule that for this sprint.",
+    "action_items": [
+      "Add git-secrets scanning as mandatory CI pipeline step (owner: prabhu.k, due: 2025-03-10)",
+      "Run retroactive secret scanning on all repositories (owner: prabhu.k, due: 2025-03-12)",
+      "Conduct developer security training refresher (owner: security.team, due: 2025-03-15)"
+    ]
+  }
+]

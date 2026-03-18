@@ -1,0 +1,137 @@
+[
+  {
+    "session_id": "KT-001",
+    "session_title": "Auth Service Deep Dive — Token Refresh & SSO Flow",
+    "presenter": "prabhu.k@acme.com",
+    "date": "2025-02-10",
+    "duration_minutes": 72,
+    "video_url": "https://teams.acme.com/recordings/kt-001-auth-service",
+    "topics": ["OAuth2 flow", "token refresh", "SSO integration", "TTL configuration", "known issues"],
+    "segments": [
+      {
+        "timestamp": "00:00",
+        "topic": "Overview of the Auth Service Architecture",
+        "text": "Prabhu K: Welcome everyone to the auth service KT. Today I'll walk through the entire auth flow, the token lifecycle, and some gotchas I've learned the hard way. The auth service lives in the acme-auth-service repo under services/auth/. The main entry points are login_handler.py, token_refresh.py, and sso_callback.py. We use OAuth2 with JWT tokens. Every token has a TTL — currently hardcoded to 3600 seconds in token_refresh.py at line 42. That's something we've been meaning to make configurable but haven't yet. Make a note of that."
+      },
+      {
+        "timestamp": "14:32",
+        "topic": "Token Refresh Flow and TTL Logic",
+        "text": "Prabhu K: So here's where it gets interesting. The refresh_token() function in token_refresh.py generates a new JWT and stores it in Redis with a TTL. The problem is the TTL is a hardcoded constant — TOKEN_TTL_SECONDS = 3600. If Redis is under load and a token is written close to expiry, you can get a race condition where the token expires before the client can use it. This is especially bad on mobile clients where network latency adds a few extra seconds. We saw this cause the AUTH-1042 incident — 340 users got logged out because their tokens expired mid-session. The fix is straightforward: make TTL configurable via an environment variable and add a small buffer. I've documented this in the runbook."
+      },
+      {
+        "timestamp": "28:10",
+        "topic": "SSO Integration and Common Pitfalls",
+        "text": "Prabhu K: For SSO, we use sso_callback.py to handle the SAML assertion from Okta. One thing that trips people up: the assertion has a NotOnOrAfter timestamp. If the server clock is more than 30 seconds out of sync with Okta's servers, the assertion fails silently and the user gets a 403. We've had two incidents from this. Always make sure NTP is configured correctly on auth service nodes. The validate_saml_assertion() function at line 88 in sso_callback.py does the timestamp check — if you ever need to debug SSO failures, start there."
+      },
+      {
+        "timestamp": "41:05",
+        "topic": "Redis Caching Layer and TTL Gotchas",
+        "text": "Prabhu K: The Redis caching layer is in cache_manager.py. We cache tokens, session state, and rate limit counters. Critical thing to know: if Redis goes down, the auth service fails open — users with valid JWTs can still authenticate because we fall back to JWT signature verification. But if Redis is slow (not down), you get timeouts on the cache.get() call and the whole request hangs. Set your Redis connection timeout to 200ms max. Anything higher and you'll start seeing cascading failures into the API gateway."
+      },
+      {
+        "timestamp": "55:20",
+        "topic": "Deployment and Configuration Guide",
+        "text": "Prabhu K: For deployments, the auth service has zero-downtime rolling restarts configured in Kubernetes. The only dangerous operation is changing the JWT signing key — if you rotate it without a grace period, all existing tokens become invalid immediately. The runbook in Confluence under 'Auth Service Operations' has the step-by-step for safe key rotation. Always announce in #dev-backend before you do it. The config file is auth-service/config/settings.py — TOKEN_TTL_SECONDS, REDIS_TIMEOUT_MS, and JWT_ALGORITHM are the three values you'll touch most often."
+      },
+      {
+        "timestamp": "67:00",
+        "topic": "Q&A and Known Issues",
+        "text": "Prabhu K: A few known issues before we close. First, the token blacklist cleanup job runs every 6 hours — if a user logs out, their old token stays in the blacklist for up to 6 hours consuming Redis memory. This is a known tech debt item tracked in TECH-88. Second, there's no rate limiting on the /refresh endpoint — a buggy mobile client can hammer it and we have no circuit breaker. Third, the audit log for failed logins writes synchronously and can slow down the response if the log volume is high. All three are documented in the auth service README. Any questions are welcome in the #auth-service Slack channel."
+      }
+    ],
+    "key_takeaways": [
+      "TOKEN_TTL_SECONDS is hardcoded in token_refresh.py line 42 — make it configurable",
+      "SSO failures: always check NTP sync and NotOnOrAfter timestamp in validate_saml_assertion() at sso_callback.py line 88",
+      "Redis timeout must be ≤200ms to avoid cascading failures",
+      "JWT key rotation requires grace period — follow the Confluence runbook",
+      "Known issues: token blacklist cleanup (6h lag), no rate limit on /refresh, synchronous audit log"
+    ]
+  },
+  {
+    "session_id": "KT-002",
+    "session_title": "Recommendation Service — Architecture, Memory Management & Scaling",
+    "presenter": "prabhu.k@acme.com",
+    "date": "2025-02-18",
+    "duration_minutes": 55,
+    "video_url": "https://teams.acme.com/recordings/kt-002-recommendation-service",
+    "topics": ["recommendation engine", "memory management", "Redis TTL", "batch processing", "OOMKill incidents"],
+    "segments": [
+      {
+        "timestamp": "00:00",
+        "topic": "Recommendation Service Overview",
+        "text": "Prabhu K: Today's KT is on the recommendation service — the one that keeps getting OOMKilled in production. I'll walk through the architecture, explain why the memory leak happens, and cover the fix we're rolling out. The service lives in acme-recommendation-service. The core logic is in recommender.py and the batch processor is in batch_processor.py. We serve personalised recommendations for about 50k active users. Peak load is around 9-11am and 6-8pm."
+      },
+      {
+        "timestamp": "12:18",
+        "topic": "The Memory Leak — Root Cause Explained",
+        "text": "Prabhu K: So here's the bug. In batch_processor.py there's a module-level list called _processed_items. Every time we process a batch, results get appended to this list. The list is never cleared between batches. After about 8 hours of runtime, this list holds millions of objects and the process gets OOMKilled by Kubernetes. The fix is simple — don't use a module-level accumulator. Keep results local to the function scope and let Python's garbage collector do its job. The PERF-303 Jira ticket tracks this. The fix is a one-liner but the root cause is a pattern that appears in three other places in the codebase — search for _cache_list and _result_store, they have the same problem."
+      },
+      {
+        "timestamp": "24:40",
+        "topic": "Redis TTL Strategy for Recommendation Cache",
+        "text": "Prabhu K: Recommendations are cached in Redis with a 24-hour TTL. The problem is all keys expire at the same time — we do a full cache warm at midnight and all 50k user keys get a 24-hour TTL simultaneously. At midnight+24h they all expire together and we get a thundering herd — every request hits the model at once. The fix is TTL jitter: add a random offset of 0-3600 seconds to each key's TTL so expiries are spread over an hour. This is implemented in cache_manager.py set_recommendations() starting at line 67."
+      },
+      {
+        "timestamp": "38:55",
+        "topic": "Scaling and Resource Limits",
+        "text": "Prabhu K: The recommendation service is memory-hungry by design — the model is loaded into RAM on startup (about 2GB). Kubernetes memory limit is currently 4GB. With the memory leak, we were hitting that limit after 8-10 hours. After the batch_processor.py fix lands, steady-state memory should be around 2.3GB. We've also added a Prometheus metric for heap size — alert fires at 3.5GB before the OOMKill happens. The Grafana dashboard is linked in the team wiki."
+      },
+      {
+        "timestamp": "48:30",
+        "topic": "Key Takeaways and Deployment Notes",
+        "text": "Prabhu K: To summarise: never use module-level mutable state for accumulating results — it will leak. Always add TTL jitter when doing bulk cache operations. If you're adding new batch processing code, follow the pattern in the fixed batch_processor.py — local scope only, return results, no appending to shared state. The deployment runbook for the recommendation service is in Confluence. One important note: the model file is not in the repo, it's pulled from S3 on startup via model_loader.py. If you're setting up a new environment, check the MODEL_S3_BUCKET env var is set correctly or the service will fail to start silently."
+      }
+    ],
+    "key_takeaways": [
+      "Memory leak root cause: module-level _processed_items list in batch_processor.py never cleared",
+      "Fix: use local scope in process_batch() — tracked in PERF-303",
+      "Also check _cache_list and _result_store patterns elsewhere in codebase",
+      "Redis TTL jitter implemented in cache_manager.py line 67 to prevent thundering herd",
+      "Heap size alert at 3.5GB in Prometheus/Grafana — OOMKill happens at 4GB"
+    ]
+  },
+  {
+    "session_id": "KT-003",
+    "session_title": "API Gateway & Nginx Configuration — Timeouts, Load Balancing & Incident History",
+    "presenter": "prabhu.k@acme.com",
+    "date": "2025-02-25",
+    "duration_minutes": 48,
+    "video_url": "https://teams.acme.com/recordings/kt-003-api-gateway",
+    "topics": ["Nginx configuration", "upstream timeouts", "load balancing", "504 errors", "circuit breaker"],
+    "segments": [
+      {
+        "timestamp": "00:00",
+        "topic": "API Gateway Architecture Overview",
+        "text": "Prabhu K: This KT covers our API gateway — it's Nginx acting as a reverse proxy in front of all our microservices. Config lives in acme-api-gateway/config/nginx.conf. The gateway routes traffic to auth-service, recommendation-service, user-profile-service, and order-service. Every upstream block has a timeout setting. The one that caused INFRA-872 was the upstream timeout being set to 30 seconds — too low for the order service under peak load."
+      },
+      {
+        "timestamp": "15:22",
+        "topic": "Timeout Configuration and the INFRA-872 Incident",
+        "text": "Prabhu K: The INFRA-872 incident gave us a hard lesson. Nginx upstream timeout was 30s. OrderService DB queries during peak traffic could take 35-40s. Result: 504s for all order requests during load spikes. The fix in PR-202 increased the timeout to 120s and added a retry directive for idempotent requests. The key setting is proxy_read_timeout in the upstream block for order-service. We also added proxy_connect_timeout and proxy_send_timeout — all three need to be tuned together. Current values are in nginx.conf: connect=10s, send=30s, read=120s."
+      },
+      {
+        "timestamp": "28:44",
+        "topic": "Load Balancing and Health Checks",
+        "text": "Prabhu K: We use Nginx's upstream load balancing with least_conn strategy — routes new connections to the backend with fewest active connections. Health checks are passive — Nginx marks a backend as down after 3 consecutive failures. The fail_timeout is 30 seconds. One thing to watch: if a pod is slow but not failing (e.g. high latency), it won't be marked unhealthy. You need active health checks via the nginx-plus upstream health check module or an external probe. We haven't enabled active health checks yet — it's on the backlog."
+      },
+      {
+        "timestamp": "40:10",
+        "topic": "Rate Limiting and Security Headers",
+        "text": "Prabhu K: Rate limiting is configured at the gateway level. /api/auth/* endpoints are limited to 30 requests per second per IP. /api/recommendations/* is 10 req/s. These are conservative — we haven't load tested the actual limits. If a customer integration hits our API hard, they'll get 429s before we've validated the limits are right. The security headers (HSTS, CSP, X-Frame-Options) are set in the server block in nginx.conf. These were added after the security review in January — don't remove them without checking with the security team."
+      },
+      {
+        "timestamp": "44:50",
+        "topic": "Auth Service Impact During INFRA-872 — AUTH-1042 and the PR-201 Fix",
+        "text": "Prabhu K: One thing I want to call out that is directly related to the gateway timeout incident: during INFRA-872, the auth service was caught in the same bottleneck. When the gateway was returning 504s, OAuth token refresh calls from the auth service to the downstream SSO provider were also timing out. The root cause was that the refresh_token() function in token_refresh.py caught ExpiredSignatureError but then immediately re-raised instead of calling the OAuth refresh endpoint — so users with expired tokens couldn't re-authenticate at all during the outage window. This was tracked as AUTH-1042. The fix is in PR-201 — it adds a call to OAuthClient.refresh(user_id) in the ExpiredSignatureError handler, with retry logic so that if the refresh endpoint is down it returns a clean 401 rather than hanging. PR-201 has been merged to the auth-service main branch. If you're ever debugging SSO login failures during a gateway incident, check whether token_refresh.py is successfully reaching the OAuth endpoint — that is the first thing to verify."
+      }
+    ],
+    "key_takeaways": [
+      "Nginx upstream timeout for order-service was 30s — caused INFRA-872 504s, now fixed to 120s in PR-202",
+      "Three timeout values must be tuned together: proxy_connect_timeout, proxy_send_timeout, proxy_read_timeout",
+      "Load balancing uses least_conn — passive health checks only (active health checks not yet enabled)",
+      "Rate limits: /auth 30 req/s, /recommendations 10 req/s — not yet load-tested",
+      "Security headers added post-January security review — do not remove without security team sign-off",
+      "During INFRA-872, auth service SSO token refresh also failed (AUTH-1042) — fix is PR-201: added OAuthClient.refresh() call in ExpiredSignatureError handler in token_refresh.py"
+    ]
+  }
+]

@@ -1,0 +1,202 @@
+[
+  {
+    "pr_id": "PR-201",
+    "repo_name": "acme-auth-service",
+    "title": "Fix: OAuth token refresh for expired SSO tokens (AUTH-1042)",
+    "description": "## Problem\nDuring the INFRA-872 API gateway timeout incident (2025-02-28), auth service SSO token refresh calls were also failing. When the gateway was returning 504s, OAuth token refresh requests from the auth service to the downstream SSO provider were timing out. This exposed a pre-existing bug: the `refresh_token()` function in `src/auth/token_refresh.py` catches `ExpiredSignatureError` but immediately re-raises instead of calling the OAuth refresh endpoint. As a result, users with expired tokens could not re-authenticate at all during the outage window. This was tracked as AUTH-1042 and surfaced during the INFRA-872 incident retrospective (meeting MTG-2025-0301).\n\n## Root Cause\n`jwt.decode()` is called with `verify_exp=True` and the code catches `ExpiredSignatureError` but does not attempt a refresh — it re-raises immediately. Root cause: missing call to `OAuthClient.refresh(user_id)` in the exception handler in `token_refresh.py`.\n\n## Changes\n- `src/auth/token_refresh.py`: Added call to `OAuthClient.refresh(user_id)` in the `ExpiredSignatureError` handler\n- `src/auth/token_refresh.py`: Added retry logic with `max_retries=1` — if refresh fails, returns 401 with clear error message\n- `src/auth/token_refresh.py`: Added `logger.info()` for refresh attempts to enable production tracking\n- `tests/auth/test_token_refresh.py`: Added unit tests for expired token + successful refresh scenario\n\n## Testing\nTested against APAC SSO provider with expired tokens. Refresh now succeeds in 100% of cases in local testing.\n\n## Context\nThis fix was surfaced during the INFRA-872 gateway outage. See meeting transcript MTG-2025-0301 and KT-003 (segment 44:50) for full incident context.",
+    "author": "prabhu.k",
+    "reviewers": ["prabhu.k", "sre.lead"],
+    "status": "Merged",
+    "merged_date": "2025-03-05",
+    "created_date": "2025-03-02",
+    "linked_issue_id": "AUTH-1042",
+    "changed_files": [
+      "src/auth/token_refresh.py",
+      "tests/auth/test_token_refresh.py"
+    ],
+    "review_comments": [
+      {
+        "reviewer": "prabhu.k",
+        "file": "src/auth/token_refresh.py",
+        "line": 14,
+        "comment": "Should we add a max retry count here? If the refresh endpoint is down, this could loop. Suggest adding `max_retries=1`.",
+        "resolved": true
+      },
+      {
+        "reviewer": "prabhu.k",
+        "file": "src/auth/token_refresh.py",
+        "line": 18,
+        "comment": "LGTM overall. One concern: we should log the refresh attempt so we can track how often tokens need refreshing in production. Add a `logger.info()` call.",
+        "resolved": true
+      },
+      {
+        "reviewer": "prabhu.k",
+        "file": "src/auth/token_refresh.py",
+        "line": 14,
+        "comment": "Good catch @prabhu.k — added `max_retries=1` and backoff. Updated.",
+        "resolved": true
+      },
+      {
+        "reviewer": "sre.lead",
+        "file": "src/auth/token_refresh.py",
+        "line": 1,
+        "comment": "LGTM. This fix directly addresses the auth failures we saw during the INFRA-872 gateway incident. Approving — please merge when tests are green. Linked to MTG-2025-0301 action items.",
+        "resolved": true
+      }
+    ]
+  },
+  {
+    "pr_id": "PR-202",
+    "repo_name": "acme-api-gateway",
+    "title": "Fix: Increase Nginx upstream timeout to 120s (INFRA-872)",
+    "description": "## Problem\nAPI Gateway was returning 504 Gateway Timeout errors for ~14% of requests routed to OrderService. Root cause: `proxy_read_timeout` was set to 30s, but OrderService DB queries spike above 30s under load when the connection pool is exhausted.\n\n## Changes\n- `config/nginx.conf`: Changed `proxy_read_timeout` from `30s` to `120s`\n- `config/nginx.conf`: Added `keepalive 32` to upstream blocks to reduce connection overhead\n- `docs/runbook.md`: Updated timeout configuration documentation\n\n## Impact\n504 error rate dropped from 14.2% to 0% immediately after config reload at 14:32 UTC on 2025-02-28.\n\n## Follow-up (not in this PR)\n- PERF-391: Add DB index to reduce query times so we don't need such a large timeout\n- INFRA: Set up PagerDuty alert at 2% 504 rate threshold (down from 10%)",
+    "author": "prabhu.k",
+    "reviewers": ["prabhu.k", "sre.lead"],
+    "status": "Merged",
+    "created_date": "2025-02-28",
+    "linked_issue_id": "INFRA-872",
+    "changed_files": [
+      "config/nginx.conf",
+      "docs/runbook.md"
+    ],
+    "review_comments": [
+      {
+        "reviewer": "sre.lead",
+        "file": "config/nginx.conf",
+        "line": 12,
+        "comment": "120s seems high. Can we set it to 90s for now and reassess once PERF-391 lands? DB queries should be under 500ms after the index is added.",
+        "resolved": true
+      },
+      {
+        "reviewer": "prabhu.k",
+        "file": "config/nginx.conf",
+        "line": 12,
+        "comment": "Keeping 120s for safety during the PERF-391 rollout window. We'll revisit once index is live. Added a TODO comment in the config.",
+        "resolved": true
+      },
+      {
+        "reviewer": "prabhu.k",
+        "file": "config/nginx.conf",
+        "line": 1,
+        "comment": "LGTM. Approving. Let's get this merged — customers are being impacted.",
+        "resolved": true
+      }
+    ]
+  },
+  {
+    "pr_id": "PR-203",
+    "repo_name": "acme-user-service",
+    "title": "Perf: Add database index on users.last_active_at (PERF-391)",
+    "description": "## Problem\nThe `GET /api/v2/users/:id` endpoint has P95 latency of 4.2 seconds. Profiling shows a full table scan on 800k-row users table because `last_active_at` column has no index.\n\n## Changes\n- `migrations/20250303_add_users_last_active_index.sql`: Adds `CONCURRENTLY` index to avoid table lock\n- `src/database/queries.py`: No change needed — query is already optimal once index exists\n- `tests/perf/test_user_profile_latency.py`: Added performance regression test — fails if P95 > 500ms\n\n## Migration\n```sql\nCREATE INDEX CONCURRENTLY idx_users_last_active_at\nON users (last_active_at DESC);\n```\nSafe to run on live production — `CONCURRENTLY` prevents table lock.\n\n## Expected Impact\nP95 latency: 4200ms → ~180ms (95% improvement). Confirmed in staging.",
+    "author": "prabhu.k",
+    "reviewers": ["prabhu.k", "prabhu.k"],
+    "status": "Open",
+    "created_date": "2025-03-03",
+    "linked_issue_id": "PERF-391",
+    "changed_files": [
+      "migrations/20250303_add_users_last_active_index.sql",
+      "tests/perf/test_user_profile_latency.py"
+    ],
+    "review_comments": [
+      {
+        "reviewer": "prabhu.k",
+        "file": "migrations/20250303_add_users_last_active_index.sql",
+        "line": 1,
+        "comment": "Good use of CONCURRENTLY. Make sure to run `ANALYZE users;` after the index is built to update planner statistics.",
+        "resolved": false
+      },
+      {
+        "reviewer": "prabhu.k",
+        "file": "tests/perf/test_user_profile_latency.py",
+        "line": 22,
+        "comment": "Performance test looks good. Should we also add a test for the dashboard load time? That's also affected per the ticket.",
+        "resolved": false
+      }
+    ]
+  },
+  {
+    "pr_id": "PR-204",
+    "repo_name": "acme-recommendation-service",
+    "title": "Fix: Add Redis TTL to prevent OOM crashes (INFRA-901)",
+    "description": "## Problem\nThe recommendation-service pod is being OOMKilled every 6-8 hours. Heap dumps show Redis session recommendation keys are never evicted. Redis eviction policy is `noeviction`, causing memory to grow unboundedly until the 2Gi container limit is hit.\n\n## Root Cause\n`set_recommendation()` in `src/cache/redis_client.py` calls `r.set()` without a TTL. Keys accumulate forever.\n\n## Changes\n- `src/cache/redis_client.py`: Changed `r.set()` to `r.setex(key, 3600, value)` — sets 1-hour TTL\n- `config/redis.conf`: Added `maxmemory-policy allkeys-lru` as secondary protection\n- `k8s/recommendation-service-deployment.yaml`: Increased memory limit from 2Gi to 3Gi temporarily while TTL takes effect\n\n## Testing\nLoad tested with 50k unique user IDs. Memory stabilised at 800MB after 1 hour (vs. previously growing to 2Gi+).",
+    "author": "prabhu.k",
+    "reviewers": ["prabhu.k", "sre.lead"],
+    "status": "Open",
+    "created_date": "2025-03-05",
+    "linked_issue_id": "INFRA-901",
+    "changed_files": [
+      "src/cache/redis_client.py",
+      "config/redis.conf",
+      "k8s/recommendation-service-deployment.yaml"
+    ],
+    "review_comments": [
+      {
+        "reviewer": "sre.lead",
+        "file": "src/cache/redis_client.py",
+        "line": 8,
+        "comment": "3600 seconds (1 hour) TTL looks right. Should we make this configurable via env var `REDIS_CACHE_TTL_SECONDS`? Makes it easier to tune without code changes.",
+        "resolved": false
+      },
+      {
+        "reviewer": "prabhu.k",
+        "file": "k8s/recommendation-service-deployment.yaml",
+        "line": 34,
+        "comment": "Bumping memory limit to 3Gi makes sense temporarily. We should track actual usage and bring it back to 2Gi once TTL has stabilised the footprint.",
+        "resolved": true
+      }
+    ]
+  },
+  {
+    "pr_id": "PR-205",
+    "repo_name": "acme-auth-service",
+    "title": "Fix: Increase JWT clock skew tolerance for mobile clients (AUTH-1055)",
+    "description": "## Problem\nMobile clients on iOS and Android v3.2.1 are experiencing login failures ~10% of the time. Server logs show `JWT clock skew detected — delta: +47s, allowed: 30s`.\n\nThe mobile devices have a time drift exceeding our 30s tolerance. This is a device-side NTP sync issue but needs a server-side workaround until app v3.3.0 can enforce NTP.\n\n## Changes\n- `src/auth/jwt_validator.py`: Changed `ALLOWED_CLOCK_SKEW_SECONDS = 30` to `= 60`\n- Added comment documenting that long-term fix requires NTP enforcement in mobile app v3.3.0\n\n## Risk\nIncreasing leeway from 30s to 60s slightly widens the window for replay attacks. Acceptable given:\n1. JWTs are short-lived (1-hour expiry)\n2. HTTPS transport provides replay protection\n3. Mobile impact affects ~10% of login attempts\n\n## Long-term Plan\n- Mobile app v3.3.0 to enforce NTP sync on startup\n- Revert `ALLOWED_CLOCK_SKEW_SECONDS` back to 30 after v3.3.0 is at >95% adoption",
+    "author": "prabhu.k",
+    "reviewers": ["prabhu.k", "security.team"],
+    "status": "Open",
+    "created_date": "2025-03-04",
+    "linked_issue_id": "AUTH-1055",
+    "changed_files": [
+      "src/auth/jwt_validator.py"
+    ],
+    "review_comments": [
+      {
+        "reviewer": "security.team",
+        "file": "src/auth/jwt_validator.py",
+        "line": 5,
+        "comment": "Security sign-off: acceptable tradeoff given the short JWT lifetime and HTTPS transport. Approved. Please add a JIRA link comment referencing AUTH-1055 in the code.",
+        "resolved": true
+      },
+      {
+        "reviewer": "prabhu.k",
+        "file": "src/auth/jwt_validator.py",
+        "line": 5,
+        "comment": "LGTM. Also make sure we add a metric/alert for clock_skew_detected events so we can track when mobile NTP adoption improves.",
+        "resolved": false
+      }
+    ]
+  },
+  {
+    "pr_id": "PR-206",
+    "repo_name": "acme-user-service",
+    "title": "Fix: Update CI pipeline secrets for rotated staging DB credentials (DEPLOY-203)",
+    "description": "## Problem\nCI/CD pipeline for user-service was failing at the integration-test stage with `Authentication failed for user 'app_user'`. Root cause: staging DB credentials were rotated on 2025-03-03 as part of quarterly rotation, but GitHub Actions secrets were not updated.\n\n## Changes\n- Updated `STAGING_DB_USER` and `STAGING_DB_PASSWORD` in GitHub Actions repository secrets\n- `.github/workflows/ci.yml`: Added comments documenting secret rotation schedule\n- Added `SECRETS_LAST_ROTATED` comment in workflow for future reference\n\n## Verification\nPipeline #115 passed all stages (lint → unit → integration → security scan → build) after secret update. Three consecutive successful runs confirmed.\n\n## Process Improvement\nOpened internal ticket to add automated secret rotation notification to DevOps Slack channel (#deployments) on every quarterly rotation.",
+    "author": "prabhu.k",
+    "reviewers": ["devops.team"],
+    "status": "Merged",
+    "created_date": "2025-03-04",
+    "linked_issue_id": "DEPLOY-203",
+    "changed_files": [
+      ".github/workflows/ci.yml"
+    ],
+    "review_comments": [
+      {
+        "reviewer": "devops.team",
+        "file": ".github/workflows/ci.yml",
+        "line": 1,
+        "comment": "Good fix. Let's make sure to add this to the quarterly rotation runbook so it doesn't happen again next quarter.",
+        "resolved": true
+      }
+    ]
+  }
+]

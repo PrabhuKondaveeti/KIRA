@@ -1,0 +1,324 @@
+/* KIRA — Enterprise Knowledge Assistant UI Styles — Glassmorphism Edition */
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  /* Brand */
+  --kira-blue: #E20074;
+  --kira-blue-dark: #A8005C;
+  --kira-blue-light: rgba(226,0,116,0.12);
+  --kira-accent: #FF3D96;
+  --kira-accent-light: rgba(255,61,150,0.12);
+
+  /* Dark base — slightly deeper for glass to pop */
+  --bg-app: #070b14;
+  --bg-sidebar: rgba(8, 12, 22, 0.65);
+  --bg-chat: transparent;
+  --bg-input: rgba(255, 255, 255, 0.04);
+  --bg-card: rgba(255, 255, 255, 0.04);
+  --bg-card-hover: rgba(255, 255, 255, 0.07);
+
+  /* Glass */
+  --glass-bg: rgba(255, 255, 255, 0.03);
+  --glass-border: rgba(255, 255, 255, 0.07);
+  --glass-blur: blur(20px);
+  --glass-blur-sm: blur(12px);
+
+  /* Borders */
+  --border: rgba(255, 255, 255, 0.07);
+  --border-light: rgba(255, 255, 255, 0.12);
+
+  /* Text */
+  --text-primary: #e8eaf0;
+  --text-secondary: #9aa0b4;
+  --text-muted: #4e566b;
+  --text-inverse: #ffffff;
+
+  /* Source type colors */
+  --color-jira: #3b82f6;
+  --color-confluence: #60a5fa;
+  --color-logs: #f87171;
+  --color-transcript: #a78bfa;
+  --color-chat: #22d3ee;
+  --color-email: #34d399;
+
+  /* Spacing */
+  --sidebar-width: 264px;
+  --input-height: 52px;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 3px rgba(0,0,0,0.5);
+  --shadow-md: 0 4px 24px rgba(0,0,0,0.6);
+  --shadow-glow-blue: 0 0 30px rgba(226,0,116,0.25);
+  --shadow-glow-purple: 0 0 30px rgba(168,0,92,0.15);
+
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-primary);
+  background: var(--bg-app);
+}
+
+html, body, #root {
+  height: 100%;
+  overflow: hidden;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.18); }
+
+/* ── Glass utility ──────────────────────────────────────────────── */
+.glass {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+}
+
+.glass-sm {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur-sm);
+  -webkit-backdrop-filter: var(--glass-blur-sm);
+  border: 1px solid var(--glass-border);
+}
+
+/* ── Gradient text ──────────────────────────────────────────────── */
+.gradient-text {
+  background: linear-gradient(135deg, #FF3D96 0%, #E20074 50%, #FF91C8 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* ── Markdown content ───────────────────────────────────────────── */
+.markdown-content h1, .markdown-content h2, .markdown-content h3 {
+  font-size: 1em;
+  font-weight: 600;
+  margin: 0.8em 0 0.4em;
+  color: var(--text-primary);
+}
+.markdown-content p { margin: 0.5em 0; }
+.markdown-content ul, .markdown-content ol {
+  padding-left: 1.4em;
+  margin: 0.4em 0;
+}
+.markdown-content li { margin: 0.2em 0; }
+.markdown-content code {
+  background: rgba(226,0,116,0.10);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: 'Fira Code', 'Consolas', monospace;
+  font-size: 0.88em;
+  color: #FF7AB8;
+}
+.markdown-content pre {
+  background: rgba(0,0,0,0.4);
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  padding: 12px;
+  overflow-x: auto;
+  margin: 0.6em 0;
+}
+.markdown-content pre code { background: none; padding: 0; color: var(--text-primary); }
+.markdown-content strong { color: var(--text-inverse); font-weight: 600; }
+.markdown-content blockquote {
+  border-left: 2px solid var(--kira-blue);
+  padding-left: 12px;
+  color: var(--text-secondary);
+  margin: 0.5em 0;
+}
+.markdown-content a { color: #FF3D96; text-decoration: none; }
+.markdown-content a:hover { text-decoration: underline; }
+
+/* ── Animations ─────────────────────────────────────────────────── */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.35; }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes floatOrb {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33%       { transform: translate(40px, -30px) scale(1.05); }
+  66%       { transform: translate(-20px, 20px) scale(0.97); }
+}
+
+@keyframes floatOrb2 {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33%       { transform: translate(-50px, 30px) scale(0.95); }
+  66%       { transform: translate(30px, -20px) scale(1.08); }
+}
+
+@keyframes glowPulse {
+  0%, 100% { box-shadow: 0 0 20px rgba(226,0,116,0.35), 0 0 40px rgba(168,0,92,0.2); }
+  50%       { box-shadow: 0 0 32px rgba(226,0,116,0.55), 0 0 64px rgba(168,0,92,0.3); }
+}
+
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position:  200% 0; }
+}
+
+@keyframes borderRotate {
+  from { --border-angle: 0turn; }
+  to   { --border-angle: 1turn; }
+}
+
+.fade-in { animation: fadeInUp 0.3s ease-out; }
+
+.typing-dot {
+  display: inline-block;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--kira-blue);
+  animation: pulse 1.2s ease-in-out infinite;
+  box-shadow: 0 0 6px rgba(226,0,116,0.7);
+}
+.typing-dot:nth-child(2) { animation-delay: 0.2s; background: var(--kira-accent); }
+.typing-dot:nth-child(3) { animation-delay: 0.4s; }
+
+/* ── Gradient border utility ────────────────────────────────────── */
+.gradient-border {
+  position: relative;
+  border-radius: 10px;
+}
+.gradient-border::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(135deg, rgba(226,0,116,0.5), rgba(168,0,92,0.3), rgba(226,0,116,0.1));
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* ── Scan-line overlay ──────────────────────────────────────────── */
+.scan-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent 0px,
+    transparent 1px,
+    rgba(255, 255, 255, 0.013) 1px,
+    rgba(255, 255, 255, 0.013) 2px
+  );
+  background-size: 100% 4px;
+  animation: scanlines 8s linear infinite;
+}
+
+@keyframes scanlines {
+  from { background-position: 0 0; }
+  to   { background-position: 0 -8px; }
+}
+
+/* ── Rotating gradient border (CSS Houdini @property) ──────────── */
+@property --border-angle {
+  syntax: '<angle>';
+  initial-value: 0turn;
+  inherits: false;
+}
+
+@keyframes spin-border {
+  to { --border-angle: 1turn; }
+}
+
+.rotating-border-wrap {
+  position: relative;
+  padding: 1px;
+  border-radius: 15px;
+  background: rgba(255,255,255,0.06);
+  transition: background 0.3s, box-shadow 0.3s;
+}
+
+.rotating-border-wrap.focused {
+  --border-angle: 0turn;
+  background: conic-gradient(
+    from var(--border-angle),
+    #E20074 0%,
+    #A8005C 30%,
+    #FF3D96 55%,
+    #A8005C 70%,
+    #E20074 100%
+  );
+  animation: spin-border 3s linear infinite;
+  box-shadow: 0 0 28px rgba(226,0,116,0.25), 0 0 50px rgba(168,0,92,0.12);
+}
+
+/* ── Typewriter cursor ──────────────────────────────────────────── */
+.typewriter-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  background: #E20074;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  animation: blink-cursor 1s step-end infinite;
+  border-radius: 1px;
+  box-shadow: 0 0 6px rgba(226,0,116,0.9);
+}
+
+@keyframes blink-cursor {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0; }
+}
+
+/* ── Pulsing status dot ─────────────────────────────────────────── */
+.pulse-dot {
+  position: relative;
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.pulse-dot::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  opacity: 0;
+  animation: pulse-ring 2.5s ease-out infinite;
+}
+
+@keyframes pulse-ring {
+  0%   { transform: scale(0.6); opacity: 0.8; }
+  80%  { transform: scale(2);   opacity: 0; }
+  100% { opacity: 0; }
+}
+
+/* ── Source icon pill hover glow ────────────────────────────────── */
+.source-btn-active {
+  position: relative;
+}
+.source-btn-active::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 2px;
+  border-radius: 0 2px 2px 0;
+  background: var(--src-color, #E20074);
+  box-shadow: 0 0 8px var(--src-color, #E20074);
+}

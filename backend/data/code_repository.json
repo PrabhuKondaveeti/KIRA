@@ -1,0 +1,74 @@
+[
+  {
+    "repo_id": "REPO-001",
+    "repo_name": "acme-auth-service",
+    "file_path": "src/auth/token_refresh.py",
+    "language": "Python",
+    "last_modified": "2025-03-01",
+    "author": "prabhu.k",
+    "commit_id": "a1b2c3d",
+    "linked_issue_id": "AUTH-1042",
+    "description": "OAuth token refresh handler — bug causes 401 on expired tokens instead of refreshing",
+    "code_content": "# auth/token_refresh.py\nimport jwt\nfrom datetime import datetime\nfrom services.oauth_client import OAuthClient\n\nclient = OAuthClient()\n\ndef refresh_token(user_id: str, token: str) -> dict:\n    \"\"\"\n    BUG (AUTH-1042): This function validates the token but does NOT\n    attempt a refresh when the token is expired. It raises an exception\n    immediately, causing 401 Unauthorized for SSO users.\n    \"\"\"\n    try:\n        payload = jwt.decode(token, options={\"verify_exp\": True})  # <-- should be False then refresh\n        return {\"status\": \"valid\", \"payload\": payload}\n    except jwt.ExpiredSignatureError:\n        # TODO: Should call client.refresh(user_id) here instead of raising\n        raise Exception(\"Token expired — please log in again\")\n    except jwt.InvalidTokenError as e:\n        raise Exception(f\"Invalid token: {e}\")\n\n# Proposed fix:\n# def refresh_token(user_id: str, token: str) -> dict:\n#     try:\n#         payload = jwt.decode(token, options={\"verify_exp\": True})\n#         return {\"status\": \"valid\", \"payload\": payload}\n#     except jwt.ExpiredSignatureError:\n#         new_token = client.refresh(user_id)  # <-- call refresh endpoint\n#         if new_token:\n#             return {\"status\": \"refreshed\", \"token\": new_token}\n#         raise Exception(\"Token expired and refresh failed\")"
+  },
+  {
+    "repo_id": "REPO-002",
+    "repo_name": "acme-auth-service",
+    "file_path": "src/auth/jwt_validator.py",
+    "language": "Python",
+    "last_modified": "2025-03-03",
+    "author": "prabhu.k",
+    "commit_id": "b2c3d4e",
+    "linked_issue_id": "AUTH-1055",
+    "description": "JWT validation with clock skew tolerance — currently too strict for mobile clients",
+    "code_content": "# auth/jwt_validator.py\nimport jwt\nfrom fastapi import HTTPException\n\n# BUG (AUTH-1055): ALLOWED_CLOCK_SKEW_SECONDS is 30s.\n# Mobile devices (iOS/Android v3.2.1) have time deltas up to +47s,\n# causing JWT validation to fail ~10% of the time.\nALLOWED_CLOCK_SKEW_SECONDS = 30  # <-- needs to be increased to 60\n\ndef validate_jwt(token: str) -> dict:\n    try:\n        payload = jwt.decode(\n            token,\n            options={\n                \"verify_exp\": True,\n                \"leeway\": ALLOWED_CLOCK_SKEW_SECONDS,  # clock skew tolerance\n            }\n        )\n        return payload\n    except jwt.ExpiredSignatureError:\n        raise HTTPException(status_code=401, detail=\"Token expired\")\n    except jwt.InvalidTokenError as e:\n        raise HTTPException(status_code=401, detail=f\"Invalid token: {e}\")\n\n# Fix (PR-205): Change ALLOWED_CLOCK_SKEW_SECONDS = 30 to = 60\n# Long-term fix: enforce NTP sync on mobile clients in app v3.3.0"
+  },
+  {
+    "repo_id": "REPO-003",
+    "repo_name": "acme-api-gateway",
+    "file_path": "config/nginx.conf",
+    "language": "Nginx Config",
+    "last_modified": "2025-02-28",
+    "author": "prabhu.k",
+    "commit_id": "c3d4e5f",
+    "linked_issue_id": "INFRA-872",
+    "description": "Nginx upstream configuration — timeout was 30s causing 504s under DB load",
+    "code_content": "# nginx.conf — API Gateway upstream config\n# Fixed by PR-202 (INFRA-872): upstream timeout increased from 30s to 120s\n\nupstream order_service {\n    server order-service:8081;\n    keepalive 32;\n}\n\nupstream user_service {\n    server user-service:8080;\n    keepalive 32;\n}\n\nserver {\n    listen 443 ssl;\n    server_name api.acme.internal;\n\n    # FIXED: was 30s, now 120s (commit c3d4e5f, 2025-02-28)\n    proxy_connect_timeout       10s;\n    proxy_read_timeout          120s;  # was: 30s\n    proxy_send_timeout          60s;\n\n    location /api/v2/orders/ {\n        proxy_pass http://order_service;\n        proxy_set_header X-Correlation-ID $request_id;\n    }\n\n    location /api/v2/users/ {\n        proxy_pass http://user_service;\n        proxy_set_header X-Correlation-ID $request_id;\n    }\n}"
+  },
+  {
+    "repo_id": "REPO-004",
+    "repo_name": "acme-user-service",
+    "file_path": "src/database/queries.py",
+    "language": "Python",
+    "last_modified": "2025-03-03",
+    "author": "prabhu.k",
+    "commit_id": "d4e5f6g",
+    "linked_issue_id": "PERF-391",
+    "description": "User profile database queries — missing index on last_active_at causing 4s response times",
+    "code_content": "# database/queries.py\nfrom sqlalchemy import text\nfrom db import engine\n\n# PERF-391: This query causes full table scan (4.2s avg) because\n# there is no index on `last_active_at`. PR-203 adds the migration.\ndef get_recently_active_users(since_date: str) -> list:\n    with engine.connect() as conn:\n        # SLOW: Full table scan on users (800k rows)\n        result = conn.execute(text(\"\"\"\n            SELECT id, email, name, last_active_at\n            FROM users\n            WHERE last_active_at > :since\n            ORDER BY last_active_at DESC\n        \"\"\"), {\"since\": since_date})\n        return result.fetchall()\n\n# Fix migration (PR-203):\n# CREATE INDEX CONCURRENTLY idx_users_last_active_at\n# ON users (last_active_at DESC);\n# Expected improvement: P95 latency 4200ms → ~180ms"
+  },
+  {
+    "repo_id": "REPO-005",
+    "repo_name": "acme-recommendation-service",
+    "file_path": "src/cache/redis_client.py",
+    "language": "Python",
+    "last_modified": "2025-03-05",
+    "author": "prabhu.k",
+    "commit_id": "e5f6g7h",
+    "linked_issue_id": "INFRA-901",
+    "description": "Redis cache client — TTL missing on session recommendation keys causing OOM crashes",
+    "code_content": "# cache/redis_client.py\nimport redis\n\nr = redis.Redis(host='redis', port=6379, decode_responses=True)\n\n# BUG (INFRA-901): set_recommendation() stores keys WITHOUT a TTL.\n# Redis eviction policy is 'noeviction', so memory fills up\n# until the container hits its 2Gi limit and gets OOMKilled.\ndef set_recommendation(user_id: str, items: list) -> None:\n    key = f\"rec:session:{user_id}\"\n    r.set(key, str(items))  # <-- BUG: no TTL set!\n\ndef get_recommendation(user_id: str) -> list | None:\n    key = f\"rec:session:{user_id}\"\n    val = r.get(key)\n    return eval(val) if val else None\n\n# Fix (PR-204): Add TTL to prevent unbounded memory growth\n# def set_recommendation(user_id: str, items: list) -> None:\n#     key = f\"rec:session:{user_id}\"\n#     r.setex(key, 3600, str(items))  # TTL = 3600 seconds (1 hour)"
+  },
+  {
+    "repo_id": "REPO-006",
+    "repo_name": "acme-user-service",
+    "file_path": ".github/workflows/ci.yml",
+    "language": "YAML",
+    "last_modified": "2025-03-04",
+    "author": "prabhu.k",
+    "commit_id": "f6g7h8i",
+    "linked_issue_id": "DEPLOY-203",
+    "description": "CI/CD pipeline config — integration tests were failing due to stale DB credentials in secrets",
+    "code_content": "# .github/workflows/ci.yml\nname: CI Pipeline — user-service\n\non: [push, pull_request]\n\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n\n      - name: Unit Tests\n        run: pytest tests/unit/ --cov=src --cov-fail-under=80\n\n      - name: Integration Tests\n        env:\n          # FIXED (DEPLOY-203): Credentials were rotated 2025-03-03.\n          # Pipeline was using stale creds and failing with auth error.\n          # Secrets updated in GitHub Actions on 2025-03-04.\n          DB_HOST: staging-db.internal\n          DB_PORT: 5432\n          DB_USER: ${{ secrets.STAGING_DB_USER }}      # updated 2025-03-04\n          DB_PASSWORD: ${{ secrets.STAGING_DB_PASSWORD }}  # updated 2025-03-04\n        run: pytest tests/integration/ -v\n\n      - name: Security Scan\n        run: |\n          pip install pip-audit\n          pip-audit --strict"
+  }
+]

@@ -1,0 +1,42 @@
+[
+  {
+    "doc_id": "CONF-001",
+    "title": "New Employee Onboarding Guide",
+    "content": "Welcome to Acme Corp! This guide covers all the steps required for a successful first week.\n\n**Step 1: IT Setup (Day 1)**\nYour IT provisioning request will be raised by HR on your start date. You will receive an email with your Okta credentials within 4 hours. Log into the Okta dashboard to access all company applications.\n\n**Step 2: Email and Calendar (Day 1)**\nYour company email (firstname.lastname@acme.com) will be active by noon on Day 1. Download Google Workspace on your device and sign in using your Okta SSO credentials.\n\n**Step 3: Slack Setup (Day 1)**\nJoin the company Slack workspace using the invite link sent to your personal email. You will be auto-added to #general, #announcements, and your team channel.\n\n**Step 4: System Access Requests (Day 2)**\nRaise an ITSM ticket for any additional system access (e.g., AWS console, Jira admin, Confluence spaces). Access requests are reviewed within one business day.\n\n**Step 5: Security and Compliance Training (Day 3)**\nComplete the mandatory Security Awareness Training and GDPR refresher on the Learning Management System (LMS). Deadline: end of your first week.\n\n**Step 6: Team Introduction Meeting (Day 2)**\nYour manager will schedule a 1:1 and a team introduction call on Day 2. Please block your calendar.\n\n**Step 7: Equipment and Office Access**\nLaptop, monitor, and peripherals are delivered to your desk or shipped to your home. Office badge access is provisioned by Facilities within 24 hours of start date.\n\n**Key Contacts:**\n- IT Helpdesk: it-help@acme.com | Slack: #it-support\n- HR Ops: hr.ops@acme.com | Slack: #hr-general\n- Security Team: security@acme.com",
+    "owner": "hr.ops@acme.com",
+    "created_date": "2025-01-10",
+    "tags": ["onboarding", "hr", "new-employee", "getting-started"]
+  },
+  {
+    "doc_id": "CONF-002",
+    "title": "API Gateway Architecture & Configuration Guide",
+    "content": "The Acme API Gateway is built on Nginx (v1.24) and Kong (v3.4). It serves as the single entry point for all internal and external API traffic.\n\n**Traffic Flow:**\nClient → CDN (CloudFront) → Load Balancer → API Gateway → Upstream Services\n\n**Timeout Configuration:**\nUpstream timeout is set to 120 seconds (updated from 30s in Feb 2025 following INFRA-872). Read timeout: 60 seconds. Write timeout: 60 seconds. Connection timeout: 10 seconds.\n\n**Rate Limiting:**\nPublic APIs: 100 requests/minute per IP. Authenticated APIs: 1000 requests/minute per user. Admin APIs: 50 requests/minute.\n\n**Authentication:**\nAll API requests require a valid JWT bearer token issued by the AuthService. Tokens expire after 1 hour. The gateway validates token signature and expiry before routing.\n\n**Service Routing Table:**\n- /api/v2/users/* → user-service:8080\n- /api/v2/orders/* → order-service:8081\n- /api/v2/products/* → product-service:8082\n- /api/v2/recommendations/* → recommendation-service:8083\n\n**Logging:**\nAll requests are logged to the ELK stack (Elasticsearch + Logstash + Kibana). Correlation IDs are injected by the gateway and propagated to all downstream services.\n\n**Health Checks:**\nGateway health endpoint: GET /health — returns {status: 'ok', uptime: <seconds>}",
+    "owner": "prabhu.k@acme.com",
+    "created_date": "2025-02-14",
+    "tags": ["api-gateway", "nginx", "kong", "infrastructure", "architecture"]
+  },
+  {
+    "doc_id": "CONF-003",
+    "title": "Deployment Process & CI/CD Pipeline Guide",
+    "content": "All deployments at Acme Corp follow the GitOps model using GitHub Actions and ArgoCD.\n\n**Branching Strategy:**\nWe follow Git Flow: feature branches → develop → staging → main. All PRs require 2 reviewer approvals and passing CI checks.\n\n**Pipeline Stages:**\n1. Lint & Format Check (ESLint, Black, isort)\n2. Unit Tests (pytest, Jest) — must pass with >80% coverage\n3. Security Scan (Snyk, GitHub Secret Scanner)\n4. Docker Build & Push to ECR\n5. Integration Tests against staging environment\n6. ArgoCD sync to staging\n7. Manual approval gate for production\n8. ArgoCD sync to production\n\n**Environment Variables & Secrets:**\nAll secrets are stored in AWS Secrets Manager and injected at runtime. Never commit credentials to the repository. The secret scanning step will fail the pipeline if credentials are detected.\n\n**Rollback Procedure:**\nTo roll back a production deployment: run `argocd app rollback <app-name>` or click Rollback in the ArgoCD UI. The previous 5 versions are retained.\n\n**Common Failure Causes:**\n- Expired or rotated database credentials not updated in GitHub Actions secrets\n- Missing environment variables in staging config\n- Docker image tag mismatch between build and deploy steps\n\n**Contact:** devops.team@acme.com | Slack: #devops",
+    "owner": "prabhu.k@acme.com",
+    "created_date": "2025-01-20",
+    "tags": ["ci-cd", "deployment", "github-actions", "argocd", "devops"]
+  },
+  {
+    "doc_id": "CONF-004",
+    "title": "Security Best Practices for Developers",
+    "content": "This document outlines the mandatory security practices for all Acme Corp engineers.\n\n**Credential Management:**\nNever store API keys, database passwords, or tokens in source code or configuration files committed to version control. Use AWS Secrets Manager or GitHub Actions secrets. All repositories have automated secret scanning enabled.\n\n**Authentication & Authorization:**\nAll internal services must authenticate using JWT tokens issued by the central AuthService. Service-to-service calls use short-lived OIDC tokens. No shared passwords between services.\n\n**Dependency Management:**\nRun `npm audit` or `pip-audit` before every release. All dependencies with known CVEs of severity HIGH or CRITICAL must be patched within 7 days.\n\n**Logging:**\nNever log sensitive data: passwords, tokens, PII, credit card numbers. Use correlation IDs for tracing. Logs must not exceed 90-day retention in production.\n\n**Incident Response:**\nIf you suspect a security incident: 1) Do not delete evidence. 2) Immediately notify security@acme.com and your manager. 3) Revoke any compromised credentials. 4) Document the timeline.\n\n**Security Reviews:**\nAll new features touching authentication, payments, or PII require a security review from the Security team before go-live.",
+    "owner": "security.team@acme.com",
+    "created_date": "2025-02-01",
+    "tags": ["security", "credentials", "best-practices", "authentication"]
+  },
+  {
+    "doc_id": "CONF-005",
+    "title": "Kubernetes Cluster Operations Runbook",
+    "content": "This runbook covers day-to-day Kubernetes (K8s) operations for the Acme production cluster (EKS on AWS).\n\n**Cluster Access:**\nConfigure kubectl: `aws eks update-kubeconfig --region us-east-1 --name acme-prod`. Requires IAM role 'k8s-operator'.\n\n**Common Commands:**\n- List all pods: `kubectl get pods -A`\n- Check pod logs: `kubectl logs <pod-name> -n <namespace> --tail=100`\n- Describe pod events: `kubectl describe pod <pod-name> -n <namespace>`\n- Restart a deployment: `kubectl rollout restart deployment/<name> -n <namespace>`\n\n**OOM (Out of Memory) Issues:**\nIf a pod is being OOM-killed, check resource limits: `kubectl describe pod <name>`. Increase memory limits in the deployment manifest or investigate memory leaks using heap dumps. Redis TTL configuration should be reviewed for caching services.\n\n**Scaling:**\n- Manual scale: `kubectl scale deployment/<name> --replicas=<n>`\n- HPA (Horizontal Pod Autoscaler) is configured for user-service, order-service, and recommendation-service.\n\n**Monitoring:**\nGrafana dashboards available at https://grafana.acme.internal. Key dashboards: Pod Health, API Latency, Error Rate, Resource Usage.\n\n**Alerts:**\nPagerDuty alerts route to #sre-alerts Slack channel for P1/P2 incidents.",
+    "owner": "prabhu.k@acme.com",
+    "created_date": "2025-02-20",
+    "tags": ["kubernetes", "k8s", "eks", "infrastructure", "operations", "runbook"]
+  }
+]

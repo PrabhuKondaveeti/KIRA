@@ -1,0 +1,114 @@
+[
+  {
+    "log_id": "LOG-20250301-001",
+    "timestamp": "2025-03-01T08:02:14Z",
+    "service": "auth-service",
+    "severity": "ERROR",
+    "message": "OAuth token refresh failed for user_id=34821: token_expired. Returning 401 Unauthorized.",
+    "correlation_id": "corr-ab12cd34"
+  },
+  {
+    "log_id": "LOG-20250301-002",
+    "timestamp": "2025-03-01T08:02:15Z",
+    "service": "auth-service",
+    "severity": "ERROR",
+    "message": "Login failure: SSO token validation error for user@acme-apac.com. JWT signature mismatch.",
+    "correlation_id": "corr-ab12cd35"
+  },
+  {
+    "log_id": "LOG-20250301-003",
+    "timestamp": "2025-03-01T08:04:01Z",
+    "service": "api-gateway",
+    "severity": "WARN",
+    "message": "Upstream timeout after 30000ms for route /api/v2/orders/checkout. Returning 504 Gateway Timeout.",
+    "correlation_id": "corr-fe99aa01"
+  },
+  {
+    "log_id": "LOG-20250301-004",
+    "timestamp": "2025-03-01T08:04:02Z",
+    "service": "order-service",
+    "severity": "ERROR",
+    "message": "Database connection timeout after 30s. Pool exhausted. Retrying in 5s. [connection_pool_size=10, active=10]",
+    "correlation_id": "corr-fe99aa01"
+  },
+  {
+    "log_id": "LOG-20250301-005",
+    "timestamp": "2025-03-01T08:05:33Z",
+    "service": "notification-service",
+    "severity": "ERROR",
+    "message": "Downstream call to order-service failed. 504 received. Email notification not sent for order_id=ORD-882341.",
+    "correlation_id": "corr-fe99aa01"
+  },
+  {
+    "log_id": "LOG-20250301-006",
+    "timestamp": "2025-03-01T09:12:00Z",
+    "service": "recommendation-service",
+    "severity": "WARN",
+    "message": "Memory usage at 87% (heap: 1.74GB / 2GB). Redis cache TTL not set for session keys. Eviction policy: noeviction.",
+    "correlation_id": "corr-mem-0091"
+  },
+  {
+    "log_id": "LOG-20250301-007",
+    "timestamp": "2025-03-01T09:30:00Z",
+    "service": "recommendation-service",
+    "severity": "CRITICAL",
+    "message": "OOMKilled: pod recommendation-service-6f7d9b-xkp2q restarted. Memory limit 2Gi exceeded.",
+    "correlation_id": "corr-mem-0092"
+  },
+  {
+    "log_id": "LOG-20250303-001",
+    "timestamp": "2025-03-03T14:20:10Z",
+    "service": "user-service",
+    "severity": "ERROR",
+    "message": "GET /api/v2/users/8821 — query execution time 4231ms exceeded threshold 500ms. Missing index on last_active_at column.",
+    "correlation_id": "corr-db-0221"
+  },
+  {
+    "log_id": "LOG-20250303-002",
+    "timestamp": "2025-03-03T14:20:11Z",
+    "service": "user-service",
+    "severity": "WARN",
+    "message": "Slow query logged: SELECT * FROM users WHERE last_active_at > '2025-02-01' ORDER BY last_active_at DESC — full table scan detected.",
+    "correlation_id": "corr-db-0221"
+  },
+  {
+    "log_id": "LOG-20250304-001",
+    "timestamp": "2025-03-04T10:05:22Z",
+    "service": "ci-cd-runner",
+    "severity": "ERROR",
+    "message": "Integration test stage FAILED: Cannot connect to staging database at staging-db.internal:5432. Authentication failed for user 'app_user'. Credentials may be stale.",
+    "correlation_id": "corr-deploy-0043"
+  },
+  {
+    "log_id": "LOG-20250304-002",
+    "timestamp": "2025-03-04T10:06:00Z",
+    "service": "ci-cd-runner",
+    "severity": "INFO",
+    "message": "Pipeline user-service#112 FAILED at step: integration-test. Duration: 4m12s. Branch: staging.",
+    "correlation_id": "corr-deploy-0043"
+  },
+  {
+    "log_id": "LOG-20250305-001",
+    "timestamp": "2025-03-05T07:48:32Z",
+    "service": "auth-service",
+    "severity": "ERROR",
+    "message": "Mobile client login failure: JWT clock skew detected. Client time delta: +47s. Allowed skew: 30s. user_agent: ACME-iOS/3.2.1",
+    "correlation_id": "corr-mobile-0088"
+  },
+  {
+    "log_id": "LOG-20250305-002",
+    "timestamp": "2025-03-05T07:48:45Z",
+    "service": "auth-service",
+    "severity": "ERROR",
+    "message": "Mobile client login failure: JWT clock skew detected. user_agent: ACME-Android/3.2.1. Correlation ID for session: sess-98812.",
+    "correlation_id": "corr-mobile-0089"
+  },
+  {
+    "log_id": "LOG-20250305-003",
+    "timestamp": "2025-03-05T11:00:00Z",
+    "service": "api-gateway",
+    "severity": "INFO",
+    "message": "Nginx config reloaded. Upstream timeout updated to 120000ms. 504 error rate: 0%. Previous rate: 12.4%.",
+    "correlation_id": "corr-config-001"
+  }
+]

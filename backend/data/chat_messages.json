@@ -1,0 +1,128 @@
+[
+  {
+    "message_id": "CHAT-001",
+    "channel": "#incidents",
+    "sender": "prabhu.k",
+    "timestamp": "2025-03-01T08:10:00Z",
+    "message_text": "@channel HEADS UP: We are seeing elevated 504 errors on the API gateway. Affecting checkout and order flows. Investigating now. ETA for update: 15 mins."
+  },
+  {
+    "message_id": "CHAT-002",
+    "channel": "#incidents",
+    "sender": "prabhu.k",
+    "timestamp": "2025-03-01T08:22:00Z",
+    "message_text": "Root cause identified: Nginx upstream timeout too low (30s). OrderService DB queries are exceeding this under load. Pushing fix now."
+  },
+  {
+    "message_id": "CHAT-003",
+    "channel": "#incidents",
+    "sender": "sre.lead",
+    "timestamp": "2025-03-01T08:25:00Z",
+    "message_text": "504 error rate currently at 14.2%. Customer support is getting calls about checkout failures. Please prioritize."
+  },
+  {
+    "message_id": "CHAT-004",
+    "channel": "#incidents",
+    "sender": "prabhu.k",
+    "timestamp": "2025-03-01T14:35:00Z",
+    "message_text": "Fix deployed. Nginx upstream timeout now 120s. 504 error rate dropped to 0%. Monitoring for 30 mins before closing incident. INFRA-872 tracking."
+  },
+  {
+    "message_id": "CHAT-005",
+    "channel": "#dev-backend",
+    "sender": "prabhu.k",
+    "timestamp": "2025-03-01T08:02:00Z",
+    "message_text": "🚨 Heads up — we have SSO login failures coming in for APAC users. Getting 401 Unauthorized after token expiry. Raised AUTH-1042. Investigating now."
+  },
+  {
+    "message_id": "CHAT-005b",
+    "channel": "#dev-backend",
+    "sender": "devops.team",
+    "timestamp": "2025-03-01T08:10:00Z",
+    "message_text": "Confirmed — monitoring shows a spike in 401 errors starting 08:00 UTC. About 340 users affected in APAC. AUTH-1042 is the right ticket. What's the suspected root cause?"
+  },
+  {
+    "message_id": "CHAT-005c",
+    "channel": "#dev-backend",
+    "sender": "prabhu.k",
+    "timestamp": "2025-03-01T08:28:00Z",
+    "message_text": "Traced it. The AuthService is not auto-refreshing OAuth tokens before they expire. Tokens have a 60-minute TTL — once they expire, the service throws a 401 instead of silently renewing. The token_refresh.py file in acme-auth-service is the culprit. Fix is straightforward — need to schedule renewal ~5 minutes before expiry."
+  },
+  {
+    "message_id": "CHAT-005d",
+    "channel": "#dev-backend",
+    "sender": "devops.team",
+    "timestamp": "2025-03-01T08:35:00Z",
+    "message_text": "Got it. Should we roll back anything in the meantime or is a hotfix faster?"
+  },
+  {
+    "message_id": "CHAT-005e",
+    "channel": "#dev-backend",
+    "sender": "prabhu.k",
+    "timestamp": "2025-03-01T08:40:00Z",
+    "message_text": "Hotfix is faster — no rollback needed, this is a missing feature not a regression. PR-201 raised. Targeting same-day deploy once reviewed. Linking AUTH-1042 in the PR description."
+  },
+  {
+    "message_id": "CHAT-005f",
+    "channel": "#dev-backend",
+    "sender": "qa.team",
+    "timestamp": "2025-03-01T09:15:00Z",
+    "message_text": "PR-201 reviewed and approved. Token refresh logic looks solid. Also added auth_token_refresh_test.py to the regression suite so this class of failure is caught in CI going forward."
+  },
+  {
+    "message_id": "CHAT-005g",
+    "channel": "#dev-backend",
+    "sender": "prabhu.k",
+    "timestamp": "2025-03-03T11:00:00Z",
+    "message_text": "✅ PR-201 merged and deployed to production. OAuth token auto-refresh is live. AUTH-1042 is resolved — no further 401 errors reported since deployment. APAC users are back to normal."
+  },
+  {
+    "message_id": "CHAT-006",
+    "channel": "#dev-backend",
+    "sender": "prabhu.k",
+    "timestamp": "2025-03-03T10:15:00Z",
+    "message_text": "Mobile login failures are confirmed as JWT clock skew. iOS and Android v3.2.1 clients have time deltas > 30s. I'm pushing a PR to increase allowed skew. AUTH-1055 for tracking."
+  },
+  {
+    "message_id": "CHAT-007",
+    "channel": "#deployments",
+    "sender": "prabhu.k",
+    "timestamp": "2025-03-04T10:10:00Z",
+    "message_text": "⚠️ Pipeline failing on staging for user-service. Integration tests can't connect to staging DB. Credentials were rotated last night and pipeline secrets weren't updated. Working on it. DEPLOY-203."
+  },
+  {
+    "message_id": "CHAT-008",
+    "channel": "#deployments",
+    "sender": "prabhu.k",
+    "timestamp": "2025-03-04T18:05:00Z",
+    "message_text": "✅ Deployment pipeline is green again. Updated GitHub Actions secrets with new staging DB creds. Three consecutive runs passing. DEPLOY-203 resolved."
+  },
+  {
+    "message_id": "CHAT-009",
+    "channel": "#security-alerts",
+    "sender": "security.team",
+    "timestamp": "2025-02-25T09:30:00Z",
+    "message_text": "@channel SECURITY ALERT: API keys detected in public repo acme/frontend-config. SendGrid, Stripe (test), and analytics keys. All revoked as of 09:43 UTC. SEC-118 raised. Full post-mortem to follow."
+  },
+  {
+    "message_id": "CHAT-010",
+    "channel": "#general",
+    "sender": "hr.ops",
+    "timestamp": "2025-03-05T09:00:00Z",
+    "message_text": "Reminder: We have 3 new hires starting March 10. @it-team please initiate Okta provisioning by EOD Friday. Onboarding docs are on Confluence CONF-001."
+  },
+  {
+    "message_id": "CHAT-011",
+    "channel": "#dev-backend",
+    "sender": "prabhu.k",
+    "timestamp": "2025-03-03T16:00:00Z",
+    "message_text": "Database index for last_active_at is deployed to staging. Performance tests show P95 latency dropped from 4.2s to 180ms. Pushing to production Thursday morning. PERF-391."
+  },
+  {
+    "message_id": "CHAT-012",
+    "channel": "#incidents",
+    "sender": "prabhu.k",
+    "timestamp": "2025-03-05T07:55:00Z",
+    "message_text": "recommendation-service has been OOMKilled 14 times in 48 hours. Root cause: Redis cache TTL not configured. Hotfix deployed — Redis keys now have TTL of 3600s. INFRA-901."
+  }
+]

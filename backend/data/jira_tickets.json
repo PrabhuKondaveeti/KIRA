@@ -1,0 +1,166 @@
+[
+  {
+    "ticket_id": "AUTH-1042",
+    "title": "Login failure for SSO users after OAuth token expiry",
+    "description": "Multiple enterprise SSO users are unable to log in after their OAuth tokens expire. The system does not refresh tokens automatically and throws a 401 Unauthorized error. Affects ~340 users in the APAC region. Root cause: AuthService was not configured to auto-refresh OAuth tokens before the 60-minute TTL expiry, causing all active sessions to invalidate simultaneously.",
+    "priority": "Critical",
+    "status": "Resolved",
+    "assignee": "prabhu.k@acme.com",
+    "created_date": "2026-03-01",
+    "resolved_date": "2026-03-03",
+    "labels": [
+      "authentication",
+      "sso",
+      "oauth",
+      "login-failure"
+    ],
+    "comments": [
+      "prabhu.k: Traced root cause to token_refresh.py in AuthService — auto-refresh was disabled. Tokens were expiring after 60 min with no silent renewal.",
+      "devops.team: Monitoring spike in 401 errors from 08:00 UTC onwards. ~340 users affected in APAC region.",
+      "prabhu.k: Fix implemented in PR-201 — token_refresh.py updated to auto-renew tokens 5 minutes before expiry.",
+      "prabhu.k: PR-201 merged and deployed to production on 2026-03-03. Zero recurrence observed since deployment.",
+      "qa.team: Regression test added — auth_token_refresh_test.py added to CI pipeline to prevent recurrence."
+    ],
+    "resolution": "Fixed via PR-201. AuthService token_refresh.py updated to automatically renew OAuth tokens 5 minutes before the 60-minute TTL expires. Deployed to production on 2026-03-03. No further login failures reported."
+  },
+  {
+    "ticket_id": "AUTH-1055",
+    "title": "Intermittent login failures on mobile clients v3.2.1",
+    "description": "iOS and Android app v3.2.1 users report login failures roughly 1 in 10 attempts. Error message: 'Session could not be established.' Backend logs show JWT validation mismatch on the auth microservice.",
+    "priority": "High",
+    "status": "Open",
+    "assignee": "prabhu.k@acme.com",
+    "created_date": "2026-03-03",
+    "labels": [
+      "mobile",
+      "login-failure",
+      "jwt",
+      "authentication"
+    ],
+    "comments": [
+      "prabhu.k: Reproducing locally. JWT clock skew suspected.",
+      "qa.team: Confirmed on both iOS 16 and Android 13."
+    ],
+    "resolution": null
+  },
+  {
+    "ticket_id": "INFRA-872",
+    "title": "API Gateway timeout errors causing downstream service failures",
+    "description": "The API Gateway is timing out after 30s for requests routed to the OrderService. This cascades into failures in the CheckoutService and NotificationService. Root cause appears to be a misconfigured upstream timeout in the Nginx config.",
+    "priority": "Critical",
+    "status": "Resolved",
+    "assignee": "prabhu.k@acme.com",
+    "created_date": "2026-02-28",
+    "labels": [
+      "api-gateway",
+      "timeout",
+      "nginx",
+      "infrastructure"
+    ],
+    "comments": [
+      "prabhu.k: Increased upstream timeout from 30s to 120s in nginx.conf.",
+      "monitoring: 504 error rate dropped to 0 after config push at 14:32 UTC."
+    ],
+    "resolution": "Nginx upstream timeout updated. Deployed to production at 14:30 UTC on 2026-02-28."
+  },
+  {
+    "ticket_id": "DEPLOY-203",
+    "title": "Deployment pipeline failing on staging environment",
+    "description": "CI/CD pipeline for the user-service fails at the 'integration-test' step on the staging branch. Error: 'Cannot connect to staging database.' The staging DB credentials were rotated but the pipeline secrets were not updated.",
+    "priority": "High",
+    "status": "Resolved",
+    "assignee": "prabhu.k@acme.com",
+    "created_date": "2026-03-04",
+    "labels": [
+      "deployment",
+      "ci-cd",
+      "staging",
+      "database"
+    ],
+    "comments": [
+      "prabhu.k: Updated GitHub Actions secrets with new staging DB credentials.",
+      "devops.team: Pipeline green after secret rotation. Verified on 3 consecutive runs."
+    ],
+    "resolution": "Pipeline secrets updated. All stages passing as of 2026-03-04 18:00 UTC."
+  },
+  {
+    "ticket_id": "PERF-391",
+    "title": "Slow database queries on user profile endpoint",
+    "description": "The GET /api/v2/users/:id endpoint is averaging 4.2 seconds response time. Profiling reveals a missing index on the 'last_active_at' column in the users table. Affects all dashboard load times.",
+    "priority": "Medium",
+    "status": "In Progress",
+    "assignee": "prabhu.k@acme.com",
+    "created_date": "2026-03-02",
+    "labels": [
+      "performance",
+      "database",
+      "indexing",
+      "api"
+    ],
+    "comments": [
+      "prabhu.k: Index migration written and tested in dev. Rolling out to staging.",
+      "backend.team: P95 latency should drop from 4.2s to under 200ms once index is applied."
+    ],
+    "resolution": null
+  },
+  {
+    "ticket_id": "SEC-118",
+    "title": "Security audit: exposed API keys in public repository",
+    "description": "Automated scanner detected 3 API keys accidentally committed to the public GitHub repo 'acme/frontend-config'. Keys for SendGrid, Stripe (test env), and an internal analytics service. All keys have been revoked.",
+    "priority": "Critical",
+    "status": "Resolved",
+    "assignee": "security.team@acme.com",
+    "created_date": "2026-02-25",
+    "labels": [
+      "security",
+      "api-keys",
+      "git",
+      "credentials"
+    ],
+    "comments": [
+      "security.team: All 3 keys revoked within 15 minutes of detection.",
+      "devops.team: Added pre-commit hooks and GitHub Actions secret scanning."
+    ],
+    "resolution": "Keys revoked, secret scanning enabled, team notified. Post-mortem scheduled."
+  },
+  {
+    "ticket_id": "ONBOARD-77",
+    "title": "New employee onboarding checklist automation",
+    "description": "HR requests an automated onboarding workflow for new employees. Currently the process is manual: IT provisioning, system access, Slack channels, email setup, and training calendar take 3 days manually. Goal is to reduce to same-day.",
+    "priority": "Medium",
+    "status": "Open",
+    "assignee": "hr.ops@acme.com",
+    "created_date": "2026-03-01",
+    "labels": [
+      "onboarding",
+      "automation",
+      "hr",
+      "itsm"
+    ],
+    "comments": [
+      "hr.ops: Confluence page with onboarding steps is up to date.",
+      "it.team: Can trigger Okta provisioning via API."
+    ],
+    "resolution": null
+  },
+  {
+    "ticket_id": "INFRA-901",
+    "title": "Memory leak in recommendation-service container",
+    "description": "The recommendation-service pod in Kubernetes is restarting every 6-8 hours due to OOM (Out of Memory) kills. Heap dumps show a growing cache that is never evicted. The Redis TTL configuration is missing for session recommendation keys.",
+    "priority": "High",
+    "status": "In Progress",
+    "assignee": "prabhu.k@acme.com",
+    "created_date": "2026-03-05",
+    "labels": [
+      "memory-leak",
+      "kubernetes",
+      "redis",
+      "recommendation-service"
+    ],
+    "comments": [
+      "prabhu.k: Added TTL of 3600s to Redis keys. Deploying hotfix to staging.",
+      "sre.team: Pod restart count: 14 in last 48 hours."
+    ],
+    "resolution": null
+  }
+]

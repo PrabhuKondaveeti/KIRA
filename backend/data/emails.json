@@ -1,0 +1,50 @@
+[
+  {
+    "email_id": "EMAIL-001",
+    "subject": "URGENT: Production Outage — API Gateway 504 Errors",
+    "sender": "sre.lead@acme.com",
+    "recipients": ["engineering-all@acme.com", "cto@acme.com"],
+    "date": "2025-03-01T08:30:00Z",
+    "body": "Team,\n\nWe are currently experiencing a production outage. The API gateway is returning 504 Gateway Timeout errors for approximately 14% of all requests. Checkout and order placement are impacted.\n\nRoot cause under investigation: Nginx upstream timeout (30s) appears too low under current load. The OrderService database connection pool is exhausted.\n\nImpact: Users cannot complete checkout. Estimated 1,200 failed transactions in the last 30 minutes.\n\nMitigation in progress: Prabhu K is deploying a config change to increase the upstream timeout to 120 seconds.\n\nETA for resolution: ~1 hour.\n\nIncident ticket: INFRA-872.\nSlack: #incidents\n\nUpdates every 30 minutes.\n\n— SRE Lead"
+  },
+  {
+    "email_id": "EMAIL-002",
+    "subject": "RE: URGENT: Production Outage — API Gateway 504 Errors [RESOLVED]",
+    "sender": "prabhu.k@acme.com",
+    "recipients": ["engineering-all@acme.com", "cto@acme.com", "sre.lead@acme.com"],
+    "date": "2025-03-01T14:40:00Z",
+    "body": "Team,\n\nThe outage has been resolved.\n\nFix applied: Nginx upstream timeout increased from 30s to 120s in the API gateway config. Config reload completed at 14:32 UTC. 504 error rate dropped to 0% immediately.\n\nTotal outage duration: ~6.5 hours (08:00 – 14:32 UTC).\nEstimated impact: ~3,100 failed requests.\n\nA full retrospective is scheduled for tomorrow at 10:00 UTC. All SRE, backend, and infra engineers are expected to attend.\n\nTicket INFRA-872 is now Resolved.\n\nThank you to the team for the quick response.\n\n— Prabhu K, Infrastructure Lead"
+  },
+  {
+    "email_id": "EMAIL-003",
+    "subject": "Action Required: New Employee Onboarding — March 10 Start Date",
+    "sender": "hr.ops@acme.com",
+    "recipients": ["it.team@acme.com", "facilities@acme.com", "hiring.managers@acme.com"],
+    "date": "2025-03-05T09:00:00Z",
+    "body": "Hi Team,\n\nWe have three new employees starting on Monday, March 10, 2025. Please complete the following by EOD Friday, March 7:\n\n1. IT Team: Initiate Okta provisioning for the below employees. They should receive credentials by Monday morning.\n   - Riya Sharma (Software Engineer, Backend)\n   - David Park (Product Manager)\n   - Lena Müller (Data Analyst)\n\n2. Facilities: Arrange laptop delivery and office badge access.\n\n3. Hiring Managers: Schedule Day 1 welcome calls and team introductions.\n\nOnboarding checklist and guide: Confluence CONF-001 — New Employee Onboarding Guide.\n\nFor questions, contact hr.ops@acme.com or #hr-general on Slack.\n\nThanks,\nHR Operations"
+  },
+  {
+    "email_id": "EMAIL-004",
+    "subject": "Security Alert: API Keys Exposed in Public Repository",
+    "sender": "security.team@acme.com",
+    "recipients": ["engineering-all@acme.com", "cto@acme.com", "devops.team@acme.com"],
+    "date": "2025-02-25T10:00:00Z",
+    "body": "Engineering Team,\n\nOn February 25 at 09:14 UTC, three API keys were accidentally committed to the public GitHub repository 'acme/frontend-config'. The keys have been identified and revoked.\n\nAffected Keys:\n- SendGrid API key (email service)\n- Stripe API key (test environment)\n- Internal analytics service API key\n\nExposure window: 09:14 – 09:43 UTC (29 minutes). No evidence of unauthorized use was detected, but the exposure was real.\n\nImmediate Actions Taken:\n- All three keys revoked at 09:43 UTC\n- Pre-commit hooks added to prevent future accidental commits\n- GitHub secret scanning enabled on all repositories\n\nRequired Action from All Engineers:\nPlease review your local repositories for any accidentally staged credentials before your next push. Refer to CONF-004 (Security Best Practices) for guidance.\n\nA full incident post-mortem will be conducted on March 5. SEC-118 tracks this incident.\n\n— Security Team"
+  },
+  {
+    "email_id": "EMAIL-005",
+    "subject": "Deployment Pipeline Failure — user-service Staging",
+    "sender": "devops.team@acme.com",
+    "recipients": ["engineering-all@acme.com", "prabhu.k@acme.com"],
+    "date": "2025-03-04T10:15:00Z",
+    "body": "Team,\n\nThe CI/CD pipeline for user-service has failed on the staging branch (Pipeline #112).\n\nFailure Stage: Integration Tests\nError: Cannot connect to staging database at staging-db.internal:5432. Authentication failed for user 'app_user'.\n\nRoot Cause: The staging database credentials were rotated on March 3 as part of the quarterly rotation schedule. The GitHub Actions secrets were not updated to reflect the new credentials.\n\nStatus: Prabhu K is updating the pipeline secrets. Resolution expected within 2 hours.\n\nTicket: DEPLOY-203\n\nWe will send a confirmation when the pipeline is green.\n\n— DevOps Team"
+  },
+  {
+    "email_id": "EMAIL-006",
+    "subject": "Monthly Engineering Report — February 2025",
+    "sender": "engineering.lead@acme.com",
+    "recipients": ["leadership@acme.com", "cto@acme.com"],
+    "date": "2025-03-03T09:00:00Z",
+    "body": "Leadership Team,\n\nHere is the February 2025 Engineering Monthly Report.\n\nHighlights:\n- API Gateway: Resolved 2 major timeout incidents. Nginx config now hardened with 120s upstream timeouts.\n- Security: One near-miss API key exposure incident resolved quickly (29-minute window, no breach). Secret scanning now mandatory across all repos.\n- Performance: User profile API latency reduction in progress (PERF-391). Expected 95% improvement with index addition.\n- Authentication: SSO login failures impacting APAC region under investigation (AUTH-1042). Hotfix in review.\n- Onboarding: 3 new engineers joining in March. Automated onboarding workflow in backlog (ONBOARD-77).\n\nKey Metrics (February):\n- System Uptime: 99.1% (below 99.9% SLA due to gateway outage)\n- Incidents Resolved: 4 out of 5 active\n- Mean Time to Resolve: 3.2 hours\n- Deployments: 47 successful, 2 failed (reverted cleanly)\n\nFocus for March:\n- Close AUTH-1042 and PERF-391\n- Onboarding automation MVP\n- Complete secret scanning rollout\n\n— Engineering Lead"
+  }
+]
